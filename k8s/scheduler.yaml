@@ -1,26 +1,43 @@
+# Deployed by .github/workflows/publish-docker.yaml (deploy job) from main.
+# IMAGE is replaced with the image digest that run just built and pushed, so
+# the cluster always runs a pinned digest, never a floating tag.
 apiVersion: batch/v1
 kind: CronJob
 metadata:
   name: cloudflare-ip-updater
-  namespace: default
+  namespace: cloudflare-ddns
+  labels:
+    app.kubernetes.io/name: cloudflare-ip-updater
+    app.kubernetes.io/managed-by: k3s_cloudflare_dynamic_ip_updater
+    service: cloudflare-ddns
+    domain: network
 spec:
   schedule: "*/15 * * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
   jobTemplate:
     spec:
+      backoffLimit: 2
       template:
+        metadata:
+          labels:
+            app.kubernetes.io/name: cloudflare-ip-updater
+            service: cloudflare-ddns
+            domain: network
         spec:
           containers:
           - name: cloudflare-ip-updater
-            image: ghcr.io/dfoulkes/k3s_cloudflare_dynamic_ip_updater:latest
+            image: IMAGE
+            imagePullPolicy: IfNotPresent
             command:
             - cfcli
             - update
             env:
+            # The Cloudflare zone, and the A record kept current (plain config,
+            # not a secret; Dan, 2026-11-29). vpn.foulkes.cloud depends on it.
             - name: CURRENT_DOMAIN
-              valueFrom:
-                secretKeyRef:
-                  name: website-domain-secret
-                  key: website-domain
+              value: foulkes.cloud
             - name: CF_TOKEN
               valueFrom:
                 secretKeyRef:

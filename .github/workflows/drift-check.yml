@@ -1,0 +1,45 @@
+name: Drift check
+
+# Daily: the live CronJob must match k8s/scheduler.yaml on main (with the image
+# it runs, which publish-docker.yaml pins to a digest). Fails on hand edits.
+on:
+  schedule:
+    - cron: '7 7 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  drift:
+    runs-on: self-hosted
+    environment: production
+    env:
+      NAMESPACE: cloudflare-ddns
+      CRONJOB: cloudflare-ip-updater
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Kubeconfig from the production environment
+        uses: ./.github/actions/kubeconfig
+        with:
+          kubeconfig: ${{ secrets.KUBECONFIG }}
+
+      - name: kubectl diff against main
+        run: |
+          set -euo pipefail
+          live=$(kubectl -n "$NAMESPACE" get cronjob "$CRONJOB" -o jsonpath='{.spec.jobTemplate.spec.template.spec.containers[0].image}')
+          echo "live image: $live"
+          [[ "$live" == *@sha256:* ]] || { echo "::error::live image is not pinned to a digest: $live"; exit 1; }
+          sed "s|image: IMAGE$|image: ${live}|" k8s/scheduler.yaml > "$RUNNER_TEMP/cronjob.yaml"
+          if ! kubectl diff -f "$RUNNER_TEMP/cronjob.yaml"; then
+            echo "::error::the live CronJob differs from main (diff above)"
+            exit 1
+          fi
+          echo "No drift."
+          last=$(kubectl -n "$NAMESPACE" get cronjob "$CRONJOB" -o jsonpath='{.status.lastSuccessfulTime}')
+          echo "last successful run: $last"
+
+      - name: Remove kubeconfig
+        if: always()
+        run: rm -f "$RUNNER_TEMP/kubeconfig"

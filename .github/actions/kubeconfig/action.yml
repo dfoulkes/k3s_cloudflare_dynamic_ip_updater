@@ -1,0 +1,29 @@
+name: Kubeconfig from the production environment
+description: >-
+  Writes the CI kubeconfig to this job's temp directory and points KUBECONFIG at
+  it (IDP-19). Fails rather than continuing without it: kubectl would otherwise
+  fall back to any ~/.kube/config on the runner and hide the problem. The job
+  removes the file in its last step.
+
+inputs:
+  kubeconfig:
+    description: The kubeconfig contents, from secrets.KUBECONFIG
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - name: Write kubeconfig
+      shell: bash
+      env:
+        CONTENT: ${{ inputs.kubeconfig }}
+      run: |
+        set -euo pipefail
+        if [ -z "${CONTENT:-}" ]; then
+          echo "::error::No kubeconfig. Is this job using environment: production, from main?"
+          exit 1
+        fi
+        file="$RUNNER_TEMP/kubeconfig"
+        (umask 077; printf '%s\n' "$CONTENT" > "$file")
+        echo "KUBECONFIG=$file" >> "$GITHUB_ENV"
+        echo "Using the environment kubeconfig as: $(kubectl --kubeconfig "$file" auth whoami -o jsonpath='{.status.userInfo.username}')"
