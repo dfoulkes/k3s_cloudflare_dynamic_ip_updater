@@ -21,26 +21,29 @@ This works as follows:
 
 ---
 
-# Installation
+# Deployment (OPS-149)
 
-This intended for use with self hosted kubernetes clusters. The following steps will guide you through the installation.
+Deployed from `main` by `.github/workflows/publish-docker.yaml`:
 
-Create Two Secrets in the namespace where you want to deploy the script. The secrets should be named 
-`website-domain-secret` and `cf-secret` respectively.
+1. **publish** (GitHub-hosted) runs the tests and pylint, builds `linux/amd64,linux/arm64`, and pushes
+   `ghcr.io/dfoulkes/k3s_cloudflare_dynamic_ip_updater` tagged `:v<release>`, `:sha-<commit>` and `:latest`.
+2. **deploy** (self-hosted runner `cloudflare-ddns-runner-1`, environment `production`) applies
+   `k8s/scheduler.yaml` into namespace **`cloudflare-ddns`**, with the image **pinned to the digest just pushed**.
+   It then runs the CronJob once (`kubectl create job --from=cronjob/...`) and fails unless that run completes.
 
-```shell
-# creates the secret for the Cloudflare hosted domain.
-create secret generic website-domain-secret --from-literal=website-domain="MY_DOMAIN_NAME"
+`drift-check.yml` runs daily. It fails if the live CronJob differs from `main` or isn't pinned to a digest.
 
-# creates the secret for the Cloudflare API Token
-kubectl create secret generic cf-secret --from-literal=cf-token="MY_TOKEN"
-```
-> [!TIP]
-> Apply namespace as required. 
+## First deploy (once, admin)
 
-Apply the `schedule.yaml` file to the cluster. This will create a cronjob that will run the script every 5 minutes.
+1. `kubectl apply -f k8s/namespace.yaml`, then apply dfoulkes/k3s-cluster `ci_identity.yml` (it grants CI this
+   namespace only).
+2. `scripts/create-secrets.sh`, then `scripts/create-secrets.sh --apply`. This builds `cf-secret` and
+   `website-domain-secret` in `cloudflare-ddns` from Infisical. CI never creates Secrets; re-run it after a rotation.
+3. Merge to `main` or run the workflow by hand. When the new CronJob's first run has succeeded, delete the old one:
+   `kubectl -n default delete cronjob cloudflare-ip-updater` (plus its two Secrets in `default`).
 
-```shell
-kubectl apply schedule.yaml
-```
+## Rollback
+
+Re-run an earlier successful **Build, publish and deploy** run (it re-applies that run's digest). Or apply
+`k8s/scheduler.yaml` with `image:` set to a previous `@sha256:` digest from the package's history.
 

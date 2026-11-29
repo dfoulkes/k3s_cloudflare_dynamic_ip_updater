@@ -1,0 +1,12 @@
+# Applied once by an admin (README, "First deploy"): the CI identity gets
+# rights inside this namespace only (dfoulkes/k3s-cluster ci_identity), and
+# that binding needs the namespace to exist first.
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: cloudflare-ddns
+  labels:
+    service: cloudflare-ddns
+    domain: network
+    tier: standard
+    environment: prod
