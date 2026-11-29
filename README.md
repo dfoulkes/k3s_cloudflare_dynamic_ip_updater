@@ -37,10 +37,11 @@ Deployed from `main` by `.github/workflows/publish-docker.yaml`:
 
 1. `kubectl apply -f k8s/namespace.yaml`, then apply dfoulkes/k3s-cluster `ci_identity.yml` (it grants CI this
    namespace only).
-2. `scripts/create-secrets.sh`, then `scripts/create-secrets.sh --apply`. This builds `cf-secret` and
-   `website-domain-secret` in `cloudflare-ddns` from Infisical. CI never creates Secrets; re-run it after a rotation.
+2. `scripts/create-secrets.sh`, then `scripts/create-secrets.sh --apply`. This builds `cf-secret` in `cloudflare-ddns`
+   from Infisical `CLOUDFLARE_DDNS_TOKEN`. CI never creates Secrets; re-run it after a rotation. The domain
+   (`CURRENT_DOMAIN=foulkes.cloud`) is plain config in `k8s/scheduler.yaml`.
 3. Merge to `main` or run the workflow by hand. When the new CronJob's first run has succeeded, delete the old one:
-   `kubectl -n default delete cronjob cloudflare-ip-updater` (plus its two Secrets in `default`).
+   `kubectl -n default delete cronjob cloudflare-ip-updater` (plus `cf-secret` and `website-domain-secret` in `default`).
 
 ## Rollback
 

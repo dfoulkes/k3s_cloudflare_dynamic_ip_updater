@@ -34,11 +34,10 @@ spec:
             - cfcli
             - update
             env:
+            # The Cloudflare zone, and the A record kept current (plain config,
+            # not a secret; Dan, 2026-11-29). vpn.foulkes.cloud depends on it.
             - name: CURRENT_DOMAIN
-              valueFrom:
-                secretKeyRef:
-                  name: website-domain-secret
-                  key: website-domain
+              value: foulkes.cloud
             - name: CF_TOKEN
               valueFrom:
                 secretKeyRef:

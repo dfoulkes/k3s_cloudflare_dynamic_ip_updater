@@ -103,15 +103,13 @@ jobs:
         with:
           kubeconfig: ${{ secrets.KUBECONFIG }}
 
-      - name: Preflight, namespace and Secrets exist
+      - name: Preflight, namespace and Secret exist
         run: |
           set -euo pipefail
           kubectl get namespace "$NAMESPACE" >/dev/null \
             || { echo "::error::namespace $NAMESPACE missing: README, First deploy"; exit 1; }
-          for s in cf-secret website-domain-secret; do
-            kubectl -n "$NAMESPACE" get secret "$s" >/dev/null \
-              || { echo "::error::Secret $NAMESPACE/$s missing: run scripts/create-secrets.sh --apply"; exit 1; }
-          done
+          kubectl -n "$NAMESPACE" get secret cf-secret >/dev/null \
+            || { echo "::error::Secret $NAMESPACE/cf-secret missing: run scripts/create-secrets.sh --apply"; exit 1; }
 
       - name: Apply the CronJob (pinned digest)
         run: |
